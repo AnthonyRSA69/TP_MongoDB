@@ -12,7 +12,7 @@ mongoimport --db=fraudshield_banking --collection=transactions --type csv --head
 //1.1.3Importez le dataset FraudShield_Banking_Data.csv dans une collection nommée transactions.
 mongoimport --db=fraudshield_banking --collection=transactions --type csv --headerline --file=/home/antho/Documents/FraudShield_Banking_Data.csv
     //Combien de documents ont été importés ?
-     50000 documents ont été insérés dans la collection transactions.
+    // 50000 documents ont été insérés dans la collection transactions.
 
     //Quel est le type de données de chaque champ après l'import ?
     _id: objectId
@@ -42,7 +42,7 @@ mongoimport --db=fraudshield_banking --collection=transactions --type csv --head
     Previous_Fraud_Count: double
     Fraud_Label: string
 
--> A modifier  // Pourquoi certains champs numériques pourraient-ils être importés comme des strings ? Comment corriger cela ?
+    // Pourquoi certains champs numériques pourraient-ils être importés comme des strings ? Comment corriger cela ?
     Certains des champs numériques sont utilisé pour parler de l'heure de transactions (00h00), d'adresses IP (255.255.255.255), et des champs soit Yes soit No.
     Les string pour parler de l'heure de transactions pourrai devenir des Time adapté heure minutes, et les Yes ou No des booléan true ou false
 
@@ -110,6 +110,7 @@ db.transactions.countDocuments({Fraud_Label:{$eq:'Fraud'}}) // 2423
         {$sort:{nb_transac:-1}},
         {$limit:10}
     )
+    // On groupe par id client puis et on compte le nombre de leur transaction 
 
     Résulatat : 
     {
@@ -295,7 +296,7 @@ db.transactions.countDocuments({Fraud_Label:{$eq:'Fraud'}}) // 2423
   	    }
     },{
         $group: {
-        _id: {$substr : ["$Transaction_Time",0,2]},
+        _id: {$substr : ["$Transaction_Time",0,2]},     // On prend uniquement les heures
     	fraude: {$sum:1}
         }
     },
@@ -320,7 +321,7 @@ db.transactions.countDocuments({Fraud_Label:{$eq:'Fraud'}}) // 2423
             Daily_Transaction_Count:-1
         }
     }])
-    // 0 Resultats obtenu 
+    // 0 Resultats obtenu (personne n'a plus de 10 transactions en 1 seule journée) 
 
 // 3.2.1 Identifiez les 5 localisations de transactions (Transaction_Location) avec le taux de fraude le plus élevé. 
     // Pour chaque localisation, affichez :
@@ -330,9 +331,9 @@ db.transactions.countDocuments({Fraud_Label:{$eq:'Fraud'}}) // 2423
         // Le taux de fraude en pourcentage
         db.transactions.aggregate([{
         $group:{
-            _id : "$Transaction_Location",
-            nb_transac : {$sum:1},
-            nb_fraudes: {$sum:{$cond:{if: {$eq: ["$Fraud_Label","Fraud"]},then:1,else:0}}}
+            _id : "$Transaction_Location",      // On groupe par localisation
+            nb_transac : {$sum:1},              // On compte le nbre de transaction fait à cette endroit
+            nb_fraudes: {$sum:{$cond:{if: {$eq: ["$Fraud_Label","Fraud"]},then:1,else:0}}}  // le nombre de fraudes
             }
         },
         {
@@ -341,7 +342,7 @@ db.transactions.countDocuments({Fraud_Label:{$eq:'Fraud'}}) // 2423
             Transaction_Location:"$_id",
             nb_transac:1,
             nb_fraudes:1,
-            taux_fraude: { $multiply : [{
+            taux_fraude: { $multiply : [{                       // le taux est calcule en fonction de du nbre de fraude par rapport aux nombre de transactions
                 $divide: ["$nb_fraudes","$nb_transac"]},
                 100] 
             }
@@ -539,7 +540,7 @@ db.transactions.countDocuments({Fraud_Label:{$eq:'Fraud'}}) // 2423
         {
             $match: {
             $expr: {
-                $gte: [{
+                $gte: [{        // On mets une condition si l'ensemble des conditions est plus grdn ou égal à 3 aloros on est bon
                 $add: [
                     {$cond:{ if: {$gt:['$Transaction_Amount (in Million)', {$multiply:['$Avg_Transaction_Amount (in Million)',2]}]},then:1,else:0}},
                     {$cond:{ if: {$eq:["$Unusual_Time_Transaction",true]},then:1,else:0}},
@@ -661,7 +662,7 @@ db.transactions.countDocuments({Fraud_Label:{$eq:'Fraud'}}) // 2423
 // 4.2.4 Le champ IP_Address doit être unique pour des raisons de sécurité. 
     // Créez l'index approprié. 
     // Que se passe-t-il s'il existe des doublons ? Comment gérer cette situation ?
-    // Il existe des doublosn à la valeur null qu'on peut voir grace a cette requête:
+    // Il existe des doublosn à la valeur null qu'on peut voir grace a cette requête: (j'ai fais la requête ANONYMIZED apres car elle a été modifiées après que j'ai fais cette question)
     db.transactions.aggregate([{
     $group:{
         _id:"$IP_Address",
@@ -835,7 +836,7 @@ db.transactions.countDocuments({Fraud_Label:{$eq:'Fraud'}}) // 2423
     // Pour chaque groupe, calculez le taux de fraude actuel et le montant moyen des transactions
     db.transactions.aggregate([{
         $group:{
-            _id:{$switch:{
+            _id:{$switch:{              // On utilise un switch afin de savoir dans quel groupe se trouvera le document, si le documeznt n'a pas de previous fraud count (null) alors on le mets dans le groupe propre
             branches: [
                 {case: {$eq :["$Previous_Fraud_Count",0]}, then: "Groupe Propre"},
                 {case: {$in :["$Previous_Fraud_Count",[1,2]]}, then: "Groupe Modéré"},
@@ -989,7 +990,7 @@ db.transactions.countDocuments({Fraud_Label:{$eq:'Fraud'}}) // 2423
             nb_transac_total:{$sum:"$nb_transac"},
             nb_fraude_total:{$sum:"$nb_fraude"},
             montant_fraude_total:{$sum:"$montant_fraude"},
-            type_merchant:{$push:"$_id.merchant_type"}
+            type_merchant:{$push:"$_id.merchant_type"}          // On mets la categorie du marchand dans un tableau pour pouvoir afficher ensuite les 3 premier
         }
         },{
         $project:{
@@ -1001,9 +1002,9 @@ db.transactions.countDocuments({Fraud_Label:{$eq:'Fraud'}}) // 2423
             taux_fraude:{$cond:{if :{ $eq: ["$nb_transac_total",0]},
                                                     then:"Aucune Trasaction",
                                                     else:{$multiply:[{$divide: ["$nb_fraude_total","$nb_transac_total" ]},100]}}},
-            top_3_merchants: {$slice:["$type_merchant", 3]}
+            top_3_merchants: {$slice:["$type_merchant", 3]}         // On affiche les 3 premiers uniquement
         }},{
-            $out:"daily_fraud_stats"
+            $out:"daily_fraud_stats"        // On envoie les resultats dans une nouvelle collection
     }])
 
 
